@@ -1,16 +1,12 @@
 """Add chat_message table
-
 Revision ID: 8452d01d26d7
 Revises: 374d2f66af06
 Create Date: 2026-02-01 04:00:00.000000
-
 """
-
 import time
 import json
 import logging
 from typing import Sequence, Union
-
 from alembic import op
 import sqlalchemy as sa
 
@@ -24,150 +20,233 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     # Step 1: Create table
-    op.create_table(
-        "chat_message",
-        sa.Column("id", sa.Text(), primary_key=True),
-        sa.Column("chat_id", sa.Text(), nullable=False, index=True),
-        sa.Column("user_id", sa.Text(), index=True),
-        sa.Column("role", sa.Text(), nullable=False),
-        sa.Column("parent_id", sa.Text(), nullable=True),
-        sa.Column("content", sa.JSON(), nullable=True),
-        sa.Column("output", sa.JSON(), nullable=True),
-        sa.Column("model_id", sa.Text(), nullable=True, index=True),
-        sa.Column("files", sa.JSON(), nullable=True),
-        sa.Column("sources", sa.JSON(), nullable=True),
-        sa.Column("embeds", sa.JSON(), nullable=True),
-        sa.Column("done", sa.Boolean(), default=True),
-        sa.Column("status_history", sa.JSON(), nullable=True),
-        sa.Column("error", sa.JSON(), nullable=True),
-        sa.Column("usage", sa.JSON(), nullable=True),
-        sa.Column("created_at", sa.BigInteger(), index=True),
-        sa.Column("updated_at", sa.BigInteger()),
-        sa.ForeignKeyConstraint(["chat_id"], ["chat.id"], ondelete="CASCADE"),
-    )
-
-    # Create composite indexes
-    op.create_index(
-        "chat_message_chat_parent_idx", "chat_message", ["chat_id", "parent_id"]
-    )
-    op.create_index(
-        "chat_message_model_created_idx", "chat_message", ["model_id", "created_at"]
-    )
-    op.create_index(
-        "chat_message_user_created_idx", "chat_message", ["user_id", "created_at"]
-    )
-
-    # Step 2: Backfill from existing chats
-    conn = op.get_bind()
-
-    chat_table = sa.table(
-        "chat",
-        sa.column("id", sa.Text()),
-        sa.column("user_id", sa.Text()),
-        sa.column("chat", sa.JSON()),
-    )
-
-    chat_message_table = sa.table(
-        "chat_message",
-        sa.column("id", sa.Text()),
-        sa.column("chat_id", sa.Text()),
-        sa.column("user_id", sa.Text()),
-        sa.column("role", sa.Text()),
-        sa.column("parent_id", sa.Text()),
-        sa.column("content", sa.JSON()),
-        sa.column("output", sa.JSON()),
-        sa.column("model_id", sa.Text()),
-        sa.column("files", sa.JSON()),
-        sa.column("sources", sa.JSON()),
-        sa.column("embeds", sa.JSON()),
-        sa.column("done", sa.Boolean()),
-        sa.column("status_history", sa.JSON()),
-        sa.column("error", sa.JSON()),
-        sa.column("usage", sa.JSON()),
-        sa.column("created_at", sa.BigInteger()),
-        sa.column("updated_at", sa.BigInteger()),
-    )
-
-    # Fetch all chats (excluding shared chats which have user_id starting with 'shared-')
-    chats = conn.execute(
-        sa.select(chat_table.c.id, chat_table.c.user_id, chat_table.c.chat).where(
-            ~chat_table.c.user_id.like("shared-%")
+    try:
+        op.create_table(
+            "chat_message",
+            sa.Column("id", sa.Text(), primary_key=True),
+            sa.Column("chat_id", sa.Text(), nullable=False, index=True),
+            sa.Column("user_id", sa.Text(), index=True),
+            sa.Column("role", sa.Text(), nullable=False),
+            sa.Column("parent_id", sa.Text(), nullable=True),
+            sa.Column("content", sa.JSON(), nullable=True),
+            sa.Column("output", sa.JSON(), nullable=True),
+            sa.Column("model_id", sa.Text(), nullable=True, index=True),
+            sa.Column("files", sa.JSON(), nullable=True),
+            sa.Column("sources", sa.JSON(), nullable=True),
+            sa.Column("embeds", sa.JSON(), nullable=True),
+            sa.Column("done", sa.Boolean(), default=True),
+            sa.Column("status_history", sa.JSON(), nullable=True),
+            sa.Column("error", sa.JSON(), nullable=True),
+            sa.Column("usage", sa.JSON(), nullable=True),
+            sa.Column("created_at", sa.BigInteger(), index=True),
+            sa.Column("updated_at", sa.BigInteger()),
+            sa.ForeignKeyConstraint(["chat_id"], ["chat.id"], ondelete="CASCADE"),
         )
-    ).fetchall()
 
-    now = int(time.time())
-    messages_inserted = 0
-    messages_failed = 0
+        # Create composite indexes
+        op.create_index(
+            "chat_message_chat_parent_idx", "chat_message", ["chat_id", "parent_id"]
+        )
+        op.create_index(
+            "chat_message_model_created_idx", "chat_message", ["model_id", "created_at"]
+        )
+        op.create_index(
+            "chat_message_user_created_idx", "chat_message", ["user_id", "created_at"]
+        )
 
-    for chat_row in chats:
-        chat_id = chat_row[0]
-        user_id = chat_row[1]
-        chat_data = chat_row[2]
+        # Step 2: Backfill from existing chats
+        conn = op.get_bind()
 
-        if not chat_data:
-            continue
+        chat_table = sa.table(
+            "chat",
+            sa.column("id", sa.Text()),
+            sa.column("user_id", sa.Text()),
+            sa.column("chat", sa.JSON()),
+        )
 
-        # Handle both string and dict chat data
-        if isinstance(chat_data, str):
-            try:
-                chat_data = json.loads(chat_data)
-            except Exception:
-                continue
+        chat_message_table = sa.table(
+            "chat_message",
+            sa.column("id", sa.Text()),
+            sa.column("chat_id", sa.Text()),
+            sa.column("user_id", sa.Text()),
+            sa.column("role", sa.Text()),
+            sa.column("parent_id", sa.Text()),
+            sa.column("content", sa.JSON()),
+            sa.column("output", sa.JSON()),
+            sa.column("model_id", sa.Text()),
+            sa.column("files", sa.JSON()),
+            sa.column("sources", sa.JSON()),
+            sa.column("embeds", sa.JSON()),
+            sa.column("done", sa.Boolean()),
+            sa.column("status_history", sa.JSON()),
+            sa.column("error", sa.JSON()),
+            sa.column("usage", sa.JSON()),
+            sa.column("created_at", sa.BigInteger()),
+            sa.column("updated_at", sa.BigInteger()),
+        )
 
-        history = chat_data.get("history", {})
-        messages = history.get("messages", {})
+        now = int(time.time())
+        messages_inserted = 0
+        messages_failed = 0
+        total_chats = 0
+        batch_size = 500
+        insert_batch = []
+        insert_batch_size = 1000
+        last_id = None
 
-        for message_id, message in messages.items():
-            if not isinstance(message, dict):
-                continue
+        while True:
+            # Stream chats in batches to avoid OOM on large DBs (was fetchall() - could kill process)
+            print(f"Fetching chats from {total_chats} to {total_chats + batch_size}")
+            query = (
+                sa.select(chat_table.c.id, chat_table.c.user_id, chat_table.c.chat)
+                .where(~chat_table.c.user_id.like("shared-%"))
+                .order_by(chat_table.c.id)
+                .limit(batch_size)
+            )
 
-            role = message.get("role")
-            if not role:
-                continue
+            if last_id is not None:
+                query = query.where(chat_table.c.id > last_id)
 
-            timestamp = message.get("timestamp", now)
+            chats = conn.execute(query).fetchall()
+            if not chats:
+                break
 
-            # Normalize timestamp: convert ms to seconds, validate range
-            if timestamp > 10_000_000_000:
-                timestamp = timestamp // 1000
-            # Must be after 2020 and not too far in the future
-            if timestamp < 1577836800 or timestamp > now + 86400:
-                timestamp = now
+            for chat_row in chats:
+                chat_id = chat_row[0]
+                user_id = chat_row[1]
+                chat_data = chat_row[2]
 
-            # Use savepoint to allow individual insert failures without aborting transaction
+                if not chat_data:
+                    continue
+
+                # Handle both string and dict chat data
+                if isinstance(chat_data, str):
+                    try:
+                        chat_data = json.loads(chat_data.replace("\u0000", ""))
+                    except Exception:
+                        continue
+
+                history = chat_data.get("history", {})
+                messages = history.get("messages", {})
+
+                for message_id, message in messages.items():
+                    if not isinstance(message, dict):
+                        continue
+
+                    role = message.get("role")
+                    if not role:
+                        continue
+
+                    timestamp = message.get("timestamp", now)
+
+                    # Normalize timestamp: convert ms to seconds, validate range
+                    if timestamp > 10_000_000_000:
+                        timestamp = timestamp // 1000
+
+                    # Must be after 2020 and not too far in the future
+                    if timestamp < 1577836800 or timestamp > now + 86400:
+                        timestamp = now
+
+                    insert_batch.append(
+                        {
+                            "id": f"{chat_id}-{message_id}",
+                            "chat_id": chat_id,
+                            "user_id": user_id,
+                            "role": role,
+                            "parent_id": message.get("parentId"),
+                            "content": message.get("content"),
+                            "output": message.get("output"),
+                            "model_id": message.get("model"),
+                            "files": message.get("files"),
+                            "sources": message.get("sources"),
+                            "embeds": message.get("embeds"),
+                            "done": message.get("done", True),
+                            "status_history": message.get("statusHistory"),
+                            "error": message.get("error"),
+                            "usage": message.get("usage"),
+                            "created_at": timestamp,
+                            "updated_at": timestamp,
+                        }
+                    )
+
+                    # Flush batch when it reaches the threshold
+                    if len(insert_batch) >= insert_batch_size:
+                        savepoint = conn.begin_nested()          # ← 加 savepoint 保护
+
+                        try:
+                            conn.execute(
+                                sa.insert(chat_message_table), insert_batch
+                            )
+                            savepoint.commit()                   # 成功则释放 savepoint
+                            messages_inserted += len(insert_batch)
+                        except Exception as e:
+                            savepoint.rollback()                 # ← 失败则回滚到 savepoint
+
+                            print(
+                                f"Batch insert failed ({len(insert_batch)} messages), "
+                                f"falling back to individual inserts: {e}"
+                            )
+                            # Fallback: insert one by one with savepoints
+                            for row in insert_batch:
+                                savepoint = conn.begin_nested()
+                                try:
+                                    conn.execute(
+                                        sa.insert(chat_message_table).values(**row)
+                                    )
+                                    savepoint.commit()
+                                    messages_inserted += 1
+                                except Exception as e2:
+                                    savepoint.rollback()
+                                    messages_failed += 1
+                                    print(
+                                        f"Failed to insert message {row['id']}: {e2}"
+                                    )
+                        insert_batch = []
+
+            last_id = chats[-1][0]
+            total_chats += len(chats)
+            # Progress log so we know migration is still running (avoids "silent exit" confusion)
+            print(
+                f"chat_message backfill progress: {total_chats} chats, {messages_inserted} messages"
+            )
+
+        # Flush remaining batch
+        if insert_batch:
             savepoint = conn.begin_nested()
+
             try:
                 conn.execute(
-                    sa.insert(chat_message_table).values(
-                        id=f"{chat_id}-{message_id}",
-                        chat_id=chat_id,
-                        user_id=user_id,
-                        role=role,
-                        parent_id=message.get("parentId"),
-                        content=message.get("content"),
-                        output=message.get("output"),
-                        model_id=message.get("model"),
-                        files=message.get("files"),
-                        sources=message.get("sources"),
-                        embeds=message.get("embeds"),
-                        done=message.get("done", True),
-                        status_history=message.get("statusHistory"),
-                        error=message.get("error"),
-                        created_at=timestamp,
-                        updated_at=timestamp,
-                    )
+                    sa.insert(chat_message_table), insert_batch
                 )
                 savepoint.commit()
-                messages_inserted += 1
+                messages_inserted += len(insert_batch)
             except Exception as e:
                 savepoint.rollback()
-                messages_failed += 1
-                log.warning(f"Failed to insert message {message_id}: {e}")
-                continue
 
-    log.info(
-        f"Backfilled {messages_inserted} messages into chat_message table ({messages_failed} failed)"
-    )
+                print(
+                    f"Final batch insert failed ({len(insert_batch)} messages), "
+                    f"falling back to individual inserts: {e}"
+                )
+                for row in insert_batch:
+                    savepoint = conn.begin_nested()
+                    try:
+                        conn.execute(sa.insert(chat_message_table).values(**row))
+                        savepoint.commit()
+                        messages_inserted += 1
+                    except Exception as e2:
+                        savepoint.rollback()
+                        messages_failed += 1
+                        print(f"Failed to insert message {row['id']}: {e2}")
+
+        print(
+            f"Backfilled {messages_inserted} messages into chat_message table ({messages_failed} failed)"
+        )
+    except Exception as e:
+        print(f"Error running migrations: {e}", flush=True)
+        import traceback
+        traceback.print_exc()
+        log.exception(f"Error running migrations: {e}")
+        raise e
 
 
 def downgrade() -> None:
